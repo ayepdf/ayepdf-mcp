@@ -1,0 +1,50 @@
+stages: [check, security, build]
+
+default:
+  interruptible: true
+  tags: [build]
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+variables:
+  UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+
+.uv:
+  before_script:
+    - pip install --no-cache-dir uv==0.11.8
+    - uv sync --locked
+
+verify:
+  extends: .uv
+  stage: check
+  image: "python:${PYTHON}-slim"
+  parallel:
+    matrix:
+      - PYTHON: ["3.11", "3.14"]
+  script:
+    - uv run ruff format --check .
+    - uv run ruff check .
+    - uv run mypy
+    - uv run pytest
+
+gitleaks:
+  stage: security
+  image:
+    name: zricethezav/gitleaks:v8.30.0
+    entrypoint: [""]
+  script:
+    - gitleaks detect --source . --no-banner
+
+wheel:
+  extends: .uv
+  stage: build
+  image: python:3.13-slim
+  script:
+    - uv build
+    - uvx --from dist/*.whl sf-ayepdf-mcp --list-tools
+  artifacts:
+    paths: [dist/]
+    expire_in: 1 week

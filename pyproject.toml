@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sf-ayepdf-mcp"
+version = "0.1.0"
+description = "MCP server for the AyePDF API: PDF, conversion, forms, barcode and AI document operations as agent tools"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.4,<3", "httpx2>=2.18,<3"]
+
+[project.scripts]
+sf-ayepdf-mcp = "sf_ayepdf_mcp.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-cov>=6", "hypothesis>=6", "jsonschema>=4.20", "ruff>=0.8", "mypy>=1.13"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sf_ayepdf_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "docs", "tests", "scripts", "README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --cov=sf_ayepdf_mcp --cov-report=term-missing --cov-fail-under=100"
+markers = ["e2e: runs against a real AyePDF API started from a checkout (set AYEPDF_API_CHECKOUT)"]
+
+[tool.coverage.run]
+branch = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "D", "S", "SIM", "RET", "PTH", "ANN"]
+ignore = ["D105", "D107", "D203", "D213", "D401", "ANN401"]  # D401: nouns read better for values; ANN401: JSON is Any
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "ANN", "D102", "D103", "D101"]
+
+[tool.mypy]
+strict = true
+files = ["src", "scripts"]
