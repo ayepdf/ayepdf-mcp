@@ -160,9 +160,9 @@ def _envelope(response: httpx2.Response) -> Envelope:
     except ValueError:
         body = None
     if not isinstance(body, dict) or "ok" not in body:
-        raise _LostAnswer(
-            f"The AyePDF API sent an unexpected answer (HTTP {response.status_code}); check AYEPDF_API_URL."
-        )
+        # A 5xx page is from a proxy in front of the API; anything else that is not an envelope is another website.
+        advice = "try again later" if response.is_server_error else "check AYEPDF_API_URL"
+        raise _LostAnswer(f"The AyePDF API sent an unexpected answer (HTTP {response.status_code}); {advice}.")
     if response.is_success and body["ok"]:
         return body
     error = body.get("error") or {}

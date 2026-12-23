@@ -60,7 +60,9 @@ env_vars = ["AYEPDF_API_KEY"]
 env = { AYEPDF_FILES_DIR = "/home/me/documents" }
 ```
 
-**Cursor**: `~/.cursor/mcp.json`. Same as Claude Code, but write the key as `"${env:AYEPDF_API_KEY}"`.
+**Cursor**: `~/.cursor/mcp.json`. Same as Claude Code, but write the key as `"${env:AYEPDF_API_KEY}"`. That works in the
+editor. The command line version (`cursor-agent`) does not fill in variables; there you write the key itself, and approve
+the server when it asks.
 
 **VS Code**: `.vscode/mcp.json`. VS Code asks for the key once and stores it safely.
 
@@ -154,13 +156,16 @@ therefore listens on localhost only, and that cannot be changed.
 | Message | What to do |
 |---|---|
 | `AYEPDF_API_KEY is not set` | The application does not see your variable. Start it from a terminal where it is set, or see Claude Desktop above. |
+| `this application does not fill in variables` | Write the key itself in the configuration of that application, and keep the file private. |
 | `unauthorized` | The key is wrong, expired or revoked. Create a new one. |
 | `forbidden ... "reason": "scope"` | The key may not use this family. Create a key with that scope. |
+| `provider_error ... "reason": "not_configured"` | This AyePDF environment has no AI provider; the other tools work. No credits are charged. |
 | `insufficient_credits` | Buy credits, or wait for the next period. |
 | `rate_limited` | Wait the number of seconds in `retry_after`. |
 | `Local files are switched off` | Set `AYEPDF_FILES_DIR` and restart the application. |
 | `did not answer in time` | Repeat with the `idempotency_key` from the message; you are not charged twice. For a large file use `"async": true`. |
-| `unexpected answer (HTTP ...)` | `AYEPDF_API_URL` does not point to the API, or the API is down. |
+| `unexpected answer (HTTP 502)` or `504` | A proxy in front of the API replaced its answer. Try again later, with the `idempotency_key` from the message. |
+| `unexpected answer`, another number | `AYEPDF_API_URL` does not point to the API. |
 
 To see what an agent would see, without an agent:
 

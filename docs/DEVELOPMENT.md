@@ -18,18 +18,50 @@ uv run pytest
 | `test_server.py` | integration | the tools as an MCP client sees them, in-process |
 | `test_cli.py` | unit | the command line |
 | `test_protocol.py` | protocol | the installed command as a subprocess, over stdio and HTTP |
-| `test_e2e.py` | end to end | every operation against the real API |
+| `test_docs.py` | documentation | README and `TOOLS.md` match the code |
+| `test_e2e.py` | end to end | every operation against the real API, started locally |
+| `test_live.py` | live | a deployed API with a real key; credits add up |
+| `test_clients.py` | clients | the README examples in the real applications |
 
-The offline tests need no key and no network, and fail below 100% branch coverage. The end-to-end tests are skipped unless
-you point them at a checkout of the API:
+The offline tests need no key and no network, and fail below 100% branch coverage. The last three are skipped unless you
+ask for them.
+
+### Against the real API, locally
 
 ```bash
 AYEPDF_API_CHECKOUT=~/Code/sf-pdf-api uv run pytest -m e2e --no-cov
 ```
 
 They start that API with an empty database and made-up secrets, take about a minute and a half, and touch no live service.
-The checkout needs the API's system packages (Tesseract for OCR). The five `ai.*` operations are tested up to the AI
-provider: the local API has none, so a real AI answer is not covered.
+The checkout needs the API's system packages (Tesseract for OCR).
+
+Without an AI provider the five `ai.*` operations are tested up to the refusal "not configured". With an OpenRouter key they
+answer questions about a made-up invoice, and the test checks the facts in the answers. That costs a few cents:
+
+```bash
+AYEPDF_E2E_OPENROUTER_KEY=... AYEPDF_API_CHECKOUT=~/Code/sf-pdf-api uv run pytest -m e2e --no-cov -k real_ai
+```
+
+### Against a deployed API
+
+Spends 3 credits. Use a key that expires within an hour, with the scope `convert`, and revoke it afterwards.
+
+```bash
+AYEPDF_LIVE_KEY=sfp_live_... uv run pytest -m live --no-cov
+```
+
+`AYEPDF_LIVE_URL` selects another environment than production.
+
+### In the real applications (Linux)
+
+```bash
+AYEPDF_TEST_CLIENTS=1 uv run pytest -m clients --no-cov
+```
+
+Claude Code, Codex, Hermes, the Cursor CLI, the Cursor editor and VS Code each get the example from the README, in an empty
+home directory. The test passes when the application starts the server with the right key and asks for its tools. Applications
+that are not installed are skipped; the two editors need `Xvfb`. Claude Desktop is not in this test: it starts MCP servers
+only after you log in.
 
 ## A new version of the API
 

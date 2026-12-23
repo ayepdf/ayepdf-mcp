@@ -14,7 +14,7 @@ dependencies = ["mcp>=2.4,<3", "httpx2>=2.18,<3"]
 sf-ayepdf-mcp = "sf_ayepdf_mcp.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-cov>=6", "hypothesis>=6", "jsonschema>=4.20", "ruff>=0.8", "mypy>=1.13"]
+dev = ["pytest>=8", "pytest-cov>=6", "hypothesis>=6", "jsonschema>=4.20", "ruff>=0.8", "mypy>=1.13", "pyyaml>=6", "websockets>=14"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/sf_ayepdf_mcp"]
@@ -25,7 +25,11 @@ include = ["src", "docs", "tests", "scripts", "README.md"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-markers --cov=sf_ayepdf_mcp --cov-report=term-missing --cov-fail-under=100"
-markers = ["e2e: runs against a real AyePDF API started from a checkout (set AYEPDF_API_CHECKOUT)"]
+markers = [
+    "e2e: runs against a real AyePDF API started from a checkout (set AYEPDF_API_CHECKOUT)",
+    "live: runs against a deployed AyePDF API and spends a few credits (set AYEPDF_LIVE_KEY)",
+    "clients: starts the MCP clients that are installed on this machine (set AYEPDF_TEST_CLIENTS=1)",
+]
 
 [tool.coverage.run]
 branch = true
@@ -38,7 +42,7 @@ select = ["E", "F", "W", "I", "B", "UP", "D", "S", "SIM", "RET", "PTH", "ANN"]
 ignore = ["D105", "D107", "D203", "D213", "D401", "ANN401"]  # D401: nouns read better for values; ANN401: JSON is Any
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "ANN", "D102", "D103", "D101"]
+"tests/**" = ["S", "SIM105", "ANN", "D102", "D103", "D101"]
 
 [tool.mypy]
 strict = true

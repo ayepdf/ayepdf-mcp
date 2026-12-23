@@ -2,7 +2,8 @@
 
     AYEPDF_API_CHECKOUT=~/Code/sf-pdf-api uv run pytest -m e2e --no-cov
 
-The API gets a throw-away database and made-up secrets. No live service is touched and nothing is billed.
+The API gets a throw-away database and made-up secrets. No live service is touched and nothing is billed, unless you set
+AYEPDF_E2E_OPENROUTER_KEY: then the `ai.*` operations get real answers about a made-up invoice, for a few cents.
 """
 
 import asyncio
@@ -21,6 +22,7 @@ from test_protocol import COMMAND, environment
 from sf_ayepdf_mcp.catalog import Catalog
 
 CHECKOUT = os.environ.get("AYEPDF_API_CHECKOUT", "")
+AI_KEY = os.environ.get("AYEPDF_E2E_OPENROUTER_KEY", "")
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not CHECKOUT, reason="AYEPDF_API_CHECKOUT is not set")]
 
 ADMIN_SECRET = "e2e-admin-secret"
@@ -51,6 +53,7 @@ def api(tmp_path_factory):
         "SFPDF_ADMIN_SECRET": ADMIN_SECRET,
         "SFPDF_DATA_DIR": str(tmp_path_factory.mktemp("api")),
         **{f"SFPDF_{name}": f"e2e-{name.lower()}-0123456789abcdef" for name in names},
+        "SFPDF_OPENROUTER_API_KEY": AI_KEY,
     }
     subprocess.run(["uv", "sync", "--locked", "--quiet"], cwd=checkout, env=api_environment, check=True)
     command = [".venv/bin/python", "-m", "sf_service.server", "--port", str(port), "--log-level", "warning"]
@@ -192,19 +195,68 @@ def test_account_reads_and_upload(session):
     assert len(keys["output"]["keys"]) == 1
 
 
+@pytest.mark.skipif(bool(AI_KEY), reason="this API has an AI provider")
 @pytest.mark.parametrize(
     "op", [op for op in Catalog.bundled().operations.values() if op.family == "ai"], ids=lambda o: o.id
 )
-def test_ai_requests_are_accepted_up_to_the_missing_provider(session, op):
+def test_the_ai_example_is_accepted_up_to_the_missing_provider(session, op):
     """The local API has no AI provider and says so; a request it could not read would be `invalid_request`."""
-    # The API refuses its own example for ai.ask: an invoice needs a higher tier than the `mini` it shows.
-    changes = {"tier": "auto"} if op.id == "ai.ask" else {}
 
     async def use(call):
         with pytest.raises(RuntimeError, match="provider_error.*not_configured"):
-            await call(op.id, op.example | changes | {"source": {"path": "text-5p.pdf"}})
+            await call(op.id, op.example | {"source": {"path": "text-5p.pdf"}})
 
     session(use)
+
+
+INVOICE = """# Invoice INV-2026-0042
+
+Vendor: Blue Heron Bikes B.V. Date: 2026-12-01. Due date: 2026-12-31.
+
+| Description | Quantity | Unit price | Amount |
+|---|---|---|---|
+| Brake service | 2 | 50.00 | 100.00 |
+
+Subtotal: EUR 100.00
+
+VAT 21%: EUR 21.00
+
+Total due: EUR 121.00
+"""
+SCHEMA = {
+    "type": "object",
+    "properties": {"invoice_number": {"type": "string"}, "total": {"type": "number"}},
+    "required": ["invoice_number", "total"],
+}
+
+
+@pytest.mark.skipif(not AI_KEY, reason="AYEPDF_E2E_OPENROUTER_KEY is not set")
+@pytest.mark.parametrize(
+    ("operation", "params", "is_right"),
+    [
+        (
+            "ai.ask",
+            {"question": "What is the total amount due?", "document_type": "invoice", "tier": "pro"},
+            lambda out: "121" in out["answer"] and out["citations"][0]["page"] == 1,
+        ),
+        ("ai.classify", {"labels": ["invoice", "contract", "letter"]}, lambda out: out["label"] == "invoice"),
+        (
+            "ai.extract",
+            {"schema": SCHEMA},
+            lambda out: out["data"] == {"invoice_number": "INV-2026-0042", "total": 121},
+        ),
+        ("ai.invoice", {"tier": "pro"}, lambda out: "Blue Heron" in str(out["data"]) and "121" in str(out["data"])),
+        ("ai.parse", {}, lambda out: "INV-2026-0042" in out["markdown"]),
+    ],
+)
+def test_a_real_ai_answer_is_right(session, operation, params, is_right):
+    async def use(call):
+        invoice = await call("convert.markdown-to-pdf", {"markdown": INVOICE})
+        return await call(operation, {"source": {"file_id": invoice["output"]["file_id"]}, **params})
+
+    result = session(use)
+    assert is_right(result["output"]), result["output"]
+    assert result["usage"]["model"]
 
 
 def test_the_bundled_openapi_document_matches_the_api():

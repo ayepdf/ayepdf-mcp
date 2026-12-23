@@ -209,7 +209,7 @@
             "source": {
               "file_id": "fil_01JB3Q0K7V8M2N9P4R6S8T0VWX"
             },
-            "tier": "mini"
+            "tier": "pro"
           }
         ],
         "properties": {
@@ -4808,9 +4808,9 @@
                   },
                   "request_id": "req_01JB3Q0K7V8M2N9P4R6S8T0VWZ",
                   "usage": {
-                    "credits": 5,
+                    "credits": 15,
                     "duration_ms": 184,
-                    "model": "qwen/qwen3.8-27b",
+                    "model": "minimax/minimax-m3",
                     "remaining": 1999
                   }
                 },
@@ -4831,7 +4831,7 @@
                   "operation": "ai.ask",
                   "request_id": "req_01JB3Q0K7V8M2N9P4R6S8T0VWZ",
                   "usage": {
-                    "credits": 5,
+                    "credits": 15,
                     "duration_ms": 12,
                     "remaining": 1999
                   }

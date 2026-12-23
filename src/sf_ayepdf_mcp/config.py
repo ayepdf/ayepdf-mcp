@@ -37,6 +37,11 @@ class Settings:
         api_key = _aliased(env, "API_KEY")
         if not api_key:
             raise ConfigError("AYEPDF_API_KEY is not set; create a key on the AyePDF account page and export it.")
+        if api_key.startswith("${"):  # otherwise the tools are listed as usual and only the first call fails
+            raise ConfigError(
+                f"AYEPDF_API_KEY is the text {api_key!r}: this application does not fill in variables. "
+                "Put the key itself in its configuration and keep that file private."
+            )
         if not (api_key.isascii() and api_key.isprintable()) or " " in api_key:
             raise ConfigError("AYEPDF_API_KEY contains spaces or unprintable characters; copy the key again.")
         return cls(

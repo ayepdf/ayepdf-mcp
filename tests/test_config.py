@@ -61,6 +61,12 @@ def test_malformed_key_is_refused_without_echoing_it(key):
     assert key not in str(caught.value)
 
 
+@pytest.mark.parametrize("key", ["${AYEPDF_API_KEY}", "${env:AYEPDF_API_KEY}", "${input:ayepdf-key}"])
+def test_a_placeholder_that_the_application_did_not_fill_in(key):
+    with pytest.raises(ConfigError, match="does not fill in variables"):
+        load(AYEPDF_API_KEY=key)
+
+
 def test_key_is_not_in_the_repr():
     assert "very-secret" not in repr(load(AYEPDF_API_KEY="very-secret"))
 
