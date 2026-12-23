@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from conftest import KEY
+from conftest import KEY, free_port
 from mcp import Client, StdioServerParameters
 
 COMMAND = shutil.which("sf-ayepdf-mcp") or pytest.fail("the package is not installed in this environment")
@@ -51,8 +51,7 @@ def test_stdio(stub, root):
 
 @pytest.fixture
 def http_server(stub, root):
-    with socket.create_server(("127.0.0.1", 0)) as probe:
-        port = probe.getsockname()[1]
+    port = free_port()
     process = subprocess.Popen([COMMAND, "--http", "--port", str(port)], env=environment(stub.url, root))
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
@@ -61,6 +60,9 @@ def http_server(stub, root):
             break
         except OSError:
             time.sleep(0.05)
+    else:
+        process.kill()
+        pytest.fail("the HTTP server did not start")
     yield port
     process.terminate()
     process.wait(10)

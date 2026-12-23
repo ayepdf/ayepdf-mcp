@@ -53,7 +53,7 @@ Each heading is a tool. Call it with `operation` and `params`; `describe_operati
 | Operation | Use |
 |---|---|
 | `files.upload` | Use to upload a document once and reuse its file_id in later calls instead of resending the bytes. |
-| `files.download` | Use to download a stored or generated file by id, with its signed URL or with your API key. |
+| `files.download` | Use to download a stored or generated file by id, with its signed URL or with your API key. Needs `AYEPDF_FILES_DIR`. |
 | `files.delete` | Use to delete a stored file before it expires, for example right after you downloaded a result. Needs `AYEPDF_ALLOW_DELETE=1`. |
 
 ## forms

@@ -2,6 +2,8 @@
 
 import base64
 import os
+import resource
+import signal
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -90,7 +92,7 @@ def test_unreadable_file(root, monkeypatch):
         raise PermissionError(13, "Permission denied")
 
     monkeypatch.setattr("pathlib.Path.read_bytes", denied)
-    with pytest.raises(AyePdfError, match="could not be read: Permission denied"):
+    with pytest.raises(AyePdfError, match="could not be used: Permission denied"):
         LocalFiles((root,)).read("a", unlimited)
 
 
@@ -100,7 +102,7 @@ def test_write_never_overwrites(root):
     files.write(target, b"first")
     with pytest.raises(AyePdfError, match="already exists"):
         files.reserve("new.pdf")
-    with pytest.raises(AyePdfError, match="could not be written"):  # it appeared after reserve()
+    with pytest.raises(AyePdfError, match="could not be used"):  # it appeared after reserve()
         files.write(target, b"second")
     assert target.read_bytes() == b"first"
 
@@ -141,3 +143,30 @@ def test_sources_attachments_and_images_are_inlined():
 )
 def test_a_path_that_is_ordinary_data_is_left_alone(operation, params):
     assert inline(operation, params) == params
+
+
+def test_a_failed_write_leaves_nothing_behind(root):
+    """Otherwise a full disk leaves a broken PDF that looks like a result and blocks its own name."""
+    files = LocalFiles((root,))
+    target = files.reserve("new.pdf")
+    soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    previous = signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (100, hard))
+    try:
+        with pytest.raises(AyePdfError, match="could not be used"):
+            files.write(target, b"x" * 5000)
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+        signal.signal(signal.SIGXFSZ, previous)
+    assert not target.exists()
+
+
+def test_paths_the_system_cannot_handle_are_refused_with_a_reason(root):
+    """Python 3.11 raises for these, where later versions say that the file does not exist."""
+    (root / "loop").symlink_to(root / "loop")
+    files = LocalFiles((root,))
+    for path in ("x" * 300, "loop"):
+        with pytest.raises(AyePdfError):
+            files.read(path, unlimited)
+    with pytest.raises(AyePdfError):
+        files.reserve("x" * 300 + "/a")

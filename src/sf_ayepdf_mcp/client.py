@@ -19,6 +19,11 @@ from .local_files import LocalFiles, inline_local_files
 Envelope = dict[str, Any]
 
 _PATH_SEGMENT = re.compile(r"[A-Za-z0-9_-]+")
+_IDEMPOTENCY_KEY = re.compile(r"[ -~]{1,128}")
+
+
+class _LostAnswer(AyePdfError):
+    """The API may have done the work, but its answer did not arrive. The API's own errors are not of this type."""
 
 
 class AyePdfClient:
@@ -33,6 +38,8 @@ class AyePdfClient:
             base_url=settings.api_url,
             timeout=settings.timeout_s,
             follow_redirects=False,
+            # Plain http means loopback; a proxy from the environment would receive the key unencrypted.
+            trust_env=settings.api_url.startswith("https:"),
             headers={
                 "Authorization": f"Bearer {settings.api_key}",
                 "User-Agent": f"sf-ayepdf-mcp/{__version__}",
@@ -51,11 +58,22 @@ class AyePdfClient:
         Every operation that costs credits carries an idempotency key, generated when the caller gives none. If the
         answer gets lost, the error names the key: repeating the call with it does not charge a second time.
         """
-        if idempotency_key is not None and not op.idempotent:
-            raise AyePdfError(f"{op.id} does not take an idempotency_key; leave it out.")
         if op.id == DOWNLOAD:
             return self._download(op, params)
-        headers = {IDEMPOTENCY_HEADER: idempotency_key or f"mcp-{uuid.uuid4()}"} if op.idempotent else {}
+        if not op.idempotent:
+            if idempotency_key is not None:
+                raise AyePdfError(f"{op.id} does not take an idempotency_key; leave it out.")
+            return self._run(op, params, {})
+        key = f"mcp-{uuid.uuid4()}" if idempotency_key is None else idempotency_key
+        if not _IDEMPOTENCY_KEY.fullmatch(key):
+            raise AyePdfError("An idempotency_key has 1 to 128 printable ASCII characters.")
+        try:
+            return self._run(op, params, {IDEMPOTENCY_HEADER: key})
+        except _LostAnswer as exc:
+            hint = f'Repeat the same call with idempotency_key "{key}" to avoid being charged twice.'
+            raise AyePdfError(f"{exc} {hint}") from exc
+
+    def _run(self, op: Operation, params: dict[str, Any], headers: dict[str, str]) -> Envelope:
         envelope: Envelope = self._absolute_urls(_envelope(self._send(op, params, headers)))
         return envelope
 
@@ -63,10 +81,7 @@ class AyePdfClient:
         """Write the file to disk: its bytes are of no use in a model's context."""
         params = dict(params)
         if "save_to" not in params:
-            raise AyePdfError(
-                "files.download needs save_to, a path inside AYEPDF_FILES_DIR. "
-                "Without local files, give the user the url from the operation's result instead."
-            )
+            raise AyePdfError("files.download needs save_to, a path inside AYEPDF_FILES_DIR.")
         target = self._files.reserve(params.pop("save_to"))
         response = self._send(op, params, {})
         if not response.is_success:
@@ -92,16 +107,12 @@ class AyePdfClient:
             query = _query(op, rest)
         return self._request(op.method, path, headers=headers, json=body, params=query)
 
-    def _request(
-        self, method: str, path: str, *, headers: dict[str, str] | None = None, **options: Any
-    ) -> httpx2.Response:
+    def _request(self, method: str, path: str, **options: Any) -> httpx2.Response:
         try:
-            return self._http.request(method, path, headers=headers, **options)
+            return self._http.request(method, path, **options)
         except httpx2.HTTPError as exc:
             reason = "did not answer in time" if isinstance(exc, httpx2.TimeoutException) else "could not be reached"
-            key = (headers or {}).get(IDEMPOTENCY_HEADER)
-            hint = f' Repeat the same call with idempotency_key "{key}" to avoid being charged twice.' if key else ""
-            raise AyePdfError(f"The AyePDF API {reason} ({type(exc).__name__}).{hint}") from exc
+            raise _LostAnswer(f"The AyePDF API {reason} ({type(exc).__name__}).") from exc
 
     def _max_upload_bytes(self, size: int) -> int:
         """The plan's upload limit. Asked again only when a file does not fit: the plan may have been upgraded."""
@@ -149,7 +160,7 @@ def _envelope(response: httpx2.Response) -> Envelope:
     except ValueError:
         body = None
     if not isinstance(body, dict) or "ok" not in body:
-        raise AyePdfError(
+        raise _LostAnswer(
             f"The AyePDF API sent an unexpected answer (HTTP {response.status_code}); check AYEPDF_API_URL."
         )
     if response.is_success and body["ok"]:

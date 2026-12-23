@@ -9,14 +9,14 @@ import asyncio
 import importlib.util
 import os
 import shutil
-import socket
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from conftest import free_port
 from mcp import Client, StdioServerParameters
-from test_protocol import COMMAND
+from test_protocol import COMMAND, environment
 
 from sf_ayepdf_mcp.catalog import Catalog
 
@@ -45,17 +45,16 @@ DOCUMENT_OPERATIONS = [op for op in Catalog.bundled().operations.values() if op.
 def api(tmp_path_factory):
     """(url, key) of a fresh API with a funded account on the starter plan."""
     checkout = Path(CHECKOUT).expanduser()
-    with socket.create_server(("127.0.0.1", 0)) as probe:
-        port = probe.getsockname()[1]
+    port = free_port()
     names = ("KEY_PEPPER", "FILE_SIGNING_KEY")
-    environment = {name: os.environ[name] for name in ("PATH", "HOME")} | {
+    api_environment = {name: os.environ[name] for name in ("PATH", "HOME")} | {
         "SFPDF_ADMIN_SECRET": ADMIN_SECRET,
         "SFPDF_DATA_DIR": str(tmp_path_factory.mktemp("api")),
         **{f"SFPDF_{name}": f"e2e-{name.lower()}-0123456789abcdef" for name in names},
     }
-    subprocess.run(["uv", "sync", "--locked", "--quiet"], cwd=checkout, env=environment, check=True)
+    subprocess.run(["uv", "sync", "--locked", "--quiet"], cwd=checkout, env=api_environment, check=True)
     command = [".venv/bin/python", "-m", "sf_service.server", "--port", str(port), "--log-level", "warning"]
-    process = subprocess.Popen(command, cwd=checkout, env=environment)
+    process = subprocess.Popen(command, cwd=checkout, env=api_environment)
     try:
         yield f"http://127.0.0.1:{port}", _funded_key(checkout, f"http://127.0.0.1:{port}")
     finally:
@@ -91,17 +90,13 @@ def documents(root):
 def session(api, documents):
     """Run `use(call)` in one MCP session; `call` returns the structured result, or raises with the tool's error."""
     url, key = api
-    environment = {
-        "PATH": os.environ["PATH"],
-        "AYEPDF_API_KEY": key,
-        "AYEPDF_API_URL": url,
-        "AYEPDF_FILES_DIR": str(documents),
-        "AYEPDF_ALLOW_DELETE": "1",
-    }
+    server = StdioServerParameters(
+        command=COMMAND, env=environment(url, documents) | {"AYEPDF_API_KEY": key, "AYEPDF_ALLOW_DELETE": "1"}
+    )
 
     def run(use):
         async def connected():
-            async with Client(StdioServerParameters(command=COMMAND, env=environment)) as client:
+            async with Client(server) as client:
 
                 async def call(operation, params=None, **extra):
                     arguments = {"operation": operation, "params": params or {}, **extra}

@@ -72,7 +72,8 @@ def test_plain_http_is_allowed_on_loopback(url):
 
 @pytest.mark.parametrize(
     "url",
-    ["http://api.example.com", "ftp://localhost", "https://", "https://u:p@example.com", "https://e.com/?a=1", "x"],
+    ["http://api.example.com", "ftp://localhost", "https://", "https://u:p@example.com", "https://e.com/?a=1", "x"]
+    + ["https://:pw@example.com", "https://example.com:port", "https://[::1"],
 )
 def test_unsafe_or_malformed_url_is_refused(url):
     with pytest.raises(ConfigError, match="AYEPDF_API_URL"):

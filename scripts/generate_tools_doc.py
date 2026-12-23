@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sf_ayepdf_mcp.catalog import DELETE, Catalog
+from sf_ayepdf_mcp.catalog import DELETE, DOWNLOAD, Catalog
 
 TARGET = Path(__file__).resolve().parents[1] / "docs/TOOLS.md"
+NOTES = {DELETE: " Needs `AYEPDF_ALLOW_DELETE=1`.", DOWNLOAD: " Needs `AYEPDF_FILES_DIR`."}
 
 
 def render() -> str:
@@ -18,11 +19,10 @@ def render() -> str:
         "",
         "Each heading is a tool. Call it with `operation` and `params`; `describe_operation` returns those params.",
     ]
-    for family, operations in Catalog.bundled(allow_delete=True).families().items():
+    for family, operations in Catalog.bundled(allow_delete=True, local_files=True).families().items():
         lines += ["", f"## {family}", "", "| Operation | Use |", "|---|---|"]
         for op in operations:
-            note = " Needs `AYEPDF_ALLOW_DELETE=1`." if op.id == DELETE else ""
-            lines.append(f"| `{op.id}` | {op.summary}{note} |")
+            lines.append(f"| `{op.id}` | {op.summary}{NOTES.get(op.id, '')} |")
     return "\n".join(lines) + "\n"
 
 

@@ -56,14 +56,19 @@ class Operation:
 class Catalog:
     """The operations that this server offers, by id and by family."""
 
-    def __init__(self, document: Mapping[str, Any], *, allow_delete: bool = False) -> None:
-        withheld = NEVER_EXPOSED if allow_delete else NEVER_EXPOSED | {DELETE}
+    def __init__(self, document: Mapping[str, Any], *, allow_delete: bool = False, local_files: bool = False) -> None:
+        withheld = set(NEVER_EXPOSED)
+        if not allow_delete:
+            withheld.add(DELETE)
+        if not local_files:
+            withheld.add(DOWNLOAD)  # it could not write anywhere; the signed URL in a result does the job
+        self._local_files = local_files
         self.operations = {op.id: op for op in _operations(document) if op.id not in withheld}
 
     @classmethod
-    def bundled(cls, *, allow_delete: bool = False) -> Catalog:
+    def bundled(cls, *, allow_delete: bool = False, local_files: bool = False) -> Catalog:
         """The catalog of the OpenAPI document that ships in this package."""
-        return cls(bundled_document(), allow_delete=allow_delete)
+        return cls(bundled_document(), allow_delete=allow_delete, local_files=local_files)
 
     def families(self) -> dict[str, list[Operation]]:
         """The operations grouped by family, both in the order of the document."""
@@ -72,30 +77,27 @@ class Catalog:
             grouped.setdefault(op.family, []).append(op)
         return grouped
 
+    def describe(self, operation: str) -> dict[str, Any]:
+        """What an agent needs to call `operation`. The local-file forms are only shown when the server allows them."""
+        op = self.operations[operation]
+        params = _with_local_files(op.params) if self._local_files else op.params
+        if op.id == DOWNLOAD:
+            params["properties"]["save_to"] = _SAVE_TO_PROPERTY
+            params["required"] = [*params["required"], "save_to"]
+        return {
+            "operation": op.id,
+            "summary": op.summary,
+            "endpoint": f"{op.method} {op.path}",
+            "params": params,
+            "example": op.example,
+            "result_example": op.result_example,
+        }
+
 
 def bundled_document() -> dict[str, Any]:
     """The public OpenAPI document as exported by the API repository."""
     document: dict[str, Any] = json.loads(files(__package__).joinpath("openapi.json").read_text(encoding="utf-8"))
     return document
-
-
-def describe(op: Operation, *, local_files: bool) -> dict[str, Any]:
-    """What an agent needs to call `op`. The local-file options are only shown when the server allows them."""
-    params = _with_local_files(op.params) if local_files else op.params
-    if op.id == DOWNLOAD and local_files:
-        params = {
-            **params,
-            "properties": {**params["properties"], "save_to": _SAVE_TO_PROPERTY},
-            "required": [*params["required"], "save_to"],
-        }
-    return {
-        "operation": op.id,
-        "summary": op.summary,
-        "endpoint": f"{op.method} {op.path}",
-        "params": params,
-        "example": op.example,
-        "result_example": op.result_example,
-    }
 
 
 def takes_file_object(schema: Schema) -> bool:

@@ -17,7 +17,7 @@ def mcp(make_client):
 
     def run(use, *, allow_delete=False, local_files=True, **settings):
         server = build_server(
-            make_client(**settings), Catalog.bundled(allow_delete=allow_delete), local_files=local_files
+            make_client(**settings), Catalog.bundled(allow_delete=allow_delete, local_files=local_files)
         )
 
         async def session():

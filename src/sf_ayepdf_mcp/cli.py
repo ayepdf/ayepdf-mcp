@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from collections.abc import Sequence
 
@@ -39,13 +40,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Entry point of `sf-ayepdf-mcp`; returns the exit code."""
     options = _parser().parse_args(argv)
     try:
-        settings = Settings(api_key="") if options.list_tools else Settings.from_env()
+        # Listing calls nothing, so it works before there is a key; the other settings decide what is listed.
+        no_key = {"AYEPDF_API_KEY": "unused", "SFPDF_API_KEY": ""}
+        settings = Settings.from_env({**os.environ, **no_key} if options.list_tools else None)
     except ConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     with AyePdfClient(settings) as client:
-        catalog = Catalog.bundled(allow_delete=settings.allow_delete)
-        server = build_server(client, catalog, local_files=bool(settings.file_roots))
+        catalog = Catalog.bundled(allow_delete=settings.allow_delete, local_files=bool(settings.file_roots))
+        server = build_server(client, catalog)
         if options.list_tools:
             return _list_tools(server)
         if options.call:

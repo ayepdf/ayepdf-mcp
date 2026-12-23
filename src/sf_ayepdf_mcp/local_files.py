@@ -7,7 +7,8 @@ upload a private key, so there is no access at all until `AYEPDF_FILES_DIR` name
 from __future__ import annotations
 
 import base64
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +28,8 @@ class LocalFiles:
             raise AyePdfError("Local files are switched off; set AYEPDF_FILES_DIR, or use url, file_id or base64.")
         if not isinstance(raw, str) or not raw or "\0" in raw:
             raise AyePdfError("A local path must be a non-empty string.")
-        path = (self.roots[0] / raw).resolve()
+        with _readable_errors(raw):
+            path = (self.roots[0] / raw).resolve()
         if not any(path.is_relative_to(root) for root in self.roots):
             raise AyePdfError(f"{raw!r} is outside the directories in AYEPDF_FILES_DIR.")
         return path
@@ -35,34 +37,49 @@ class LocalFiles:
     def read(self, raw: object, max_bytes: Callable[[int], int]) -> tuple[str, bytes]:
         """(name, content). `max_bytes(size)` is the upload limit; it is checked before the file is loaded."""
         path = self._confined(raw)
-        if not path.is_file():
-            raise AyePdfError(f"{raw!r} does not exist or is not a regular file.")
-        size = path.stat().st_size
-        limit = max_bytes(size)
-        if size > limit:
-            raise AyePdfError(f"{raw!r} has {size} bytes; the limit of your plan is {limit} bytes.")
-        try:
+        with _readable_errors(raw):
+            if not path.is_file():
+                raise AyePdfError(f"{raw!r} does not exist or is not a regular file.")
+            size = path.stat().st_size
+            limit = max_bytes(size)
+            if size > limit:
+                raise AyePdfError(f"{raw!r} has {size} bytes; the limit of your plan is {limit} bytes.")
             return path.name, path.read_bytes()
-        except OSError as exc:
-            raise AyePdfError(f"{raw!r} could not be read: {exc.strerror}.") from exc
 
     def reserve(self, raw: object) -> Path:
         """Check a destination before anything is downloaded; `write` still refuses to overwrite."""
         path = self._confined(raw)
-        if path.exists():
-            raise AyePdfError(f"{raw!r} already exists; choose another name.")
-        if not path.parent.is_dir():
-            raise AyePdfError(f"The directory of {raw!r} does not exist.")
+        with _readable_errors(raw):
+            if path.exists():
+                raise AyePdfError(f"{raw!r} already exists; choose another name.")
+            if not path.parent.is_dir():
+                raise AyePdfError(f"The directory of {raw!r} does not exist.")
         return path
 
     @staticmethod
     def write(path: Path, content: bytes) -> None:
-        """Create `path`. Mode `x` makes "never overwrite" hold even if the file appeared since `reserve`."""
-        try:
-            with path.open("xb") as handle:
-                handle.write(content)
-        except OSError as exc:
-            raise AyePdfError(f"{path.name!r} could not be written: {exc.strerror}.") from exc
+        """Create `path` with `content`, or leave nothing behind.
+
+        Mode `x` makes "never overwrite" hold even if the file appeared since `reserve`.
+        """
+        with _readable_errors(path.name):
+            handle = path.open("xb")
+            try:
+                with handle:
+                    handle.write(content)
+            except OSError:
+                path.unlink(missing_ok=True)  # ours: the open above created it
+                raise
+
+
+@contextmanager
+def _readable_errors(raw: object) -> Iterator[None]:
+    """Tell the agent why the system refused a path. `resolve` raises RuntimeError for a symlink loop before 3.13."""
+    try:
+        yield
+    except (OSError, RuntimeError) as exc:
+        reason = getattr(exc, "strerror", None) or "not a usable path"
+        raise AyePdfError(f"{raw!r} could not be used: {reason}.") from exc
 
 
 def inline_local_files(value: Any, schema: Schema, read: Callable[[object], tuple[str, bytes]]) -> Any:

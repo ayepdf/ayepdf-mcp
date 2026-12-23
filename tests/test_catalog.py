@@ -5,9 +5,10 @@ import json
 import jsonschema
 import pytest
 
-from sf_ayepdf_mcp.catalog import DELETE, DOWNLOAD, NEVER_EXPOSED, Catalog, bundled_document, describe
+from sf_ayepdf_mcp.catalog import DELETE, DOWNLOAD, NEVER_EXPOSED, Catalog, bundled_document, takes_file_string
 
-CATALOG = Catalog.bundled(allow_delete=True)
+CATALOG = Catalog.bundled(allow_delete=True, local_files=True)
+REMOTE = Catalog.bundled(allow_delete=True)
 ALL = list(CATALOG.operations.values())
 
 
@@ -20,7 +21,7 @@ def test_every_public_operation_is_offered_except_the_withheld_ones():
         for spec in item.values()
     }
     assert set(CATALOG.operations) == public - NEVER_EXPOSED
-    assert set(Catalog.bundled().operations) == public - NEVER_EXPOSED - {DELETE}
+    assert set(Catalog.bundled().operations) == public - NEVER_EXPOSED - {DELETE, DOWNLOAD}
     assert public >= NEVER_EXPOSED | {DELETE, DOWNLOAD}, "a renamed operation would no longer be withheld"
 
 
@@ -32,15 +33,17 @@ def test_families():
     assert set(CATALOG.families()) == {"account", "ai", "barcodes", "convert", "files", "forms", "jobs", "pdf"}
 
 
-@pytest.mark.parametrize("op", ALL, ids=lambda op: op.id)
-@pytest.mark.parametrize("local_files", [True, False], ids=["local", "remote"])
-def test_description_is_a_valid_self_contained_schema_that_accepts_its_own_example(op, local_files):
-    described = describe(op, local_files=local_files)
+@pytest.mark.parametrize(
+    ("catalog", "operation"),
+    [(catalog, operation) for catalog in (CATALOG, REMOTE) for operation in catalog.operations],
+)
+def test_description_is_a_valid_self_contained_schema_that_accepts_its_own_example(catalog, operation):
+    described = catalog.describe(operation)
     schema = described["params"]
     jsonschema.Draft202012Validator.check_schema(schema)
     assert "$ref" not in json.dumps(schema)
     example = dict(described["example"])
-    if op.id == DOWNLOAD and local_files:
+    if operation == DOWNLOAD:
         example["save_to"] = "out.pdf"
     jsonschema.validate(example, schema)
 
@@ -53,9 +56,8 @@ def test_every_paid_operation_is_protected_against_double_charging(op):
 
 
 def test_path_form_is_documented_only_with_local_files():
-    merge = CATALOG.operations["pdf.merge"]
-    assert "AYEPDF_FILES_DIR" not in json.dumps(describe(merge, local_files=False))
-    schema = describe(merge, local_files=True)["params"]
+    assert "AYEPDF_FILES_DIR" not in json.dumps(REMOTE.describe("pdf.merge"))
+    schema = CATALOG.describe("pdf.merge")["params"]
     jsonschema.validate({"sources": [{"path": "a.pdf"}, {"path": "b.pdf"}]}, schema)
 
 
@@ -73,10 +75,30 @@ def test_path_form_is_documented_only_with_local_files():
     ],
 )
 def test_path_form_validates_wherever_the_client_accepts_it(operation, params):
-    jsonschema.validate(params, describe(CATALOG.operations[operation], local_files=True)["params"])
+    jsonschema.validate(params, CATALOG.describe(operation)["params"])
 
 
-def test_describe_does_not_change_the_catalog():
-    before = json.dumps(CATALOG.operations["pdf.watermark"].params)
-    describe(CATALOG.operations["pdf.watermark"], local_files=True)
-    assert json.dumps(CATALOG.operations["pdf.watermark"].params) == before
+@pytest.mark.parametrize("operation", ["pdf.watermark", DOWNLOAD])
+def test_describe_does_not_change_the_catalog(operation):
+    assert CATALOG.describe(operation) == CATALOG.describe(operation)
+    assert "AYEPDF_FILES_DIR" not in json.dumps(CATALOG.operations[operation].params)
+
+
+def test_the_strings_that_accept_a_local_file_are_exactly_these():
+    """They are recognised by their description, so a reworded API document must not change this unnoticed."""
+
+    def found(schema, where):
+        if takes_file_string(schema):
+            yield where
+        for name, sub in schema.get("properties", {}).items():
+            yield from found(sub, f"{where}.{name}")
+        for sub in [schema[key] for key in ("items",) if key in schema] + schema.get("anyOf", []):
+            yield from found(sub, where)
+
+    fields = {where for op in ALL for where in found(op.params, op.id)}
+    assert fields == {"pdf.watermark.image", "pdf.overlay.items.value"}
+
+
+def test_download_is_offered_only_when_it_can_write_somewhere():
+    assert DOWNLOAD not in Catalog.bundled(local_files=False).operations
+    assert DOWNLOAD in Catalog.bundled(local_files=True).operations

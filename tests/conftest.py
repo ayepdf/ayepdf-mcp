@@ -1,6 +1,7 @@
 """Shared fixtures: a loopback stand-in for the API, and settings that never read the developer's environment."""
 
 import json
+import socket
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -22,6 +23,11 @@ ACCOUNT = {
     "output": {"plan": "free", "limits": {"max_upload_bytes": LIMIT}},
     "usage": {"credits": 0, "remaining": 5},
 }
+
+
+def free_port() -> int:
+    with socket.create_server(("127.0.0.1", 0)) as probe:
+        return int(probe.getsockname()[1])
 
 
 @dataclass

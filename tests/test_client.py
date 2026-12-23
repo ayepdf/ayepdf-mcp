@@ -4,12 +4,12 @@ import base64
 import socket
 
 import pytest
-from conftest import KEY, LIMIT
+from conftest import ACCOUNT, KEY, LIMIT
 
 from sf_ayepdf_mcp.catalog import Catalog
 from sf_ayepdf_mcp.errors import AyePdfError
 
-OPERATIONS = Catalog.bundled(allow_delete=True).operations
+OPERATIONS = Catalog.bundled(allow_delete=True, local_files=True).operations
 SOURCE = {"source": {"url": "https://example.com/a.pdf"}}
 
 
@@ -155,3 +155,34 @@ def test_a_failed_download_leaves_no_file(call, stub, root):
     with pytest.raises(AyePdfError, match="not_found"):
         call("files.download", {"file_id": "fil_1", "save_to": "out.pdf"})
     assert list(root.iterdir()) == []
+
+
+def test_an_unreadable_answer_to_a_paid_call_also_names_the_key(call, stub):
+    """A proxy may time out after the API did the work."""
+    stub.answer(502, b"<html>Bad gateway</html>")
+    with pytest.raises(AyePdfError, match='HTTP 502.*idempotency_key "again"'):
+        call("pdf.info", SOURCE, "again")
+
+
+@pytest.mark.parametrize("key", ["", "k\u00e9", "a\nb", "x" * 129])
+def test_a_malformed_idempotency_key_is_refused(call, stub, key):
+    with pytest.raises(AyePdfError, match="1 to 128 printable ASCII"):
+        call("pdf.info", SOURCE, key)
+    assert stub.seen == []
+
+
+def test_a_proxy_setting_does_not_receive_the_key_of_a_loopback_api(make_client, stub, monkeypatch):
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")  # nothing listens there
+    make_client().call(OPERATIONS["account.get"], {})
+    assert len(stub.seen) == 1
+
+
+def test_the_plan_limit_is_asked_again_when_a_file_no_longer_fits(call, stub, root, monkeypatch):
+    (root / "small.pdf").write_bytes(b"x")
+    (root / "big.pdf").write_bytes(b"x" * (LIMIT + 1))
+    call("pdf.info", {"source": {"path": "small.pdf"}})
+    monkeypatch.setitem(ACCOUNT["output"]["limits"], "max_upload_bytes", LIMIT * 2)  # the plan was upgraded
+    call("pdf.info", {"source": {"path": "big.pdf"}})
+    assert stub.last.path == "/v1/pdf/info"

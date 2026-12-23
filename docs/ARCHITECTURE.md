@@ -13,7 +13,7 @@ MCP client --stdio or HTTP--> server.py --> client.py --https--> AyePDF API
 | Module | Responsibility |
 |---|---|
 | `openapi.json` | The public OpenAPI document, an unmodified export of `sf-pdf-api`. |
-| `catalog.py` | Turns that document into operations; describes one operation to an agent. |
+| `catalog.py` | Turns that document into operations, decides which are offered, and describes one to an agent. |
 | `server.py` | Registers one tool per family plus `describe_operation`. |
 | `client.py` | Builds the request, sends it, turns the answer into an envelope or a readable error. |
 | `local_files.py` | The boundary around local files; replaces `{"path": ...}` with content. |
@@ -38,11 +38,11 @@ query parameters (which the API ignores silently), and everything about local fi
 an attachment or a base64 image. A form field called `path` is sent as it is. Replacing every `path` would let a form value
 upload a file.
 
-**An idempotency key on every paid call.** If an answer gets lost, the client cannot know whether the operation ran. The
-error contains the key, and repeating the call with it does not charge twice. The server does not repeat by itself.
+**An idempotency key on every paid call.** If an answer gets lost or a proxy replaces it, the client cannot know whether the
+operation ran. The error contains the key, and repeating the call with it does not charge twice. The server does not repeat by itself.
 
-**Downloads go to disk.** The bytes of a PDF are useless to a model and fill its context. Without local files, the agent
-passes the signed URL on.
+**Downloads go to disk.** The bytes of a PDF are useless to a model and fill its context. Without local files,
+`files.download` is not offered and the agent passes the signed URL on.
 
 **Withheld operations.** `account.rotate_webhook_secret` is never offered: its answer is a secret, and the old secret stops
 working at once. `files.delete` needs `AYEPDF_ALLOW_DELETE=1`.
@@ -55,7 +55,7 @@ header, which stops web pages from reaching it through DNS rebinding.
 | Threat | Answer | Test |
 |---|---|---|
 | A document tells the agent to upload a private file | No access outside `AYEPDF_FILES_DIR`; checked after resolving `..` and symlinks | `test_local_files.py` |
-| The key leaks through a log, error or redirect | Not in `repr`, not in errors, https only, redirects off | `test_config.py`, `test_client.py`, `test_protocol.py` |
+| The key leaks through a log, error or redirect | Not in `repr`, not in errors, https only, redirects off, no proxy for localhost | `test_config.py`, `test_client.py`, `test_protocol.py` |
 | An id like `../admin` reaches another endpoint | Ids are letters, digits, `_` and `-` | `test_client.py` |
 | A result replaces an existing file | Files are created in exclusive mode | `test_local_files.py` |
 | A lost answer is charged twice | Idempotency key | `test_client.py`, `test_e2e.py` |

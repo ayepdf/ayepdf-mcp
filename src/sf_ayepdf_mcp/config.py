@@ -7,7 +7,8 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
+
+import httpx2
 
 DEFAULT_API_URL = "https://pdf-api.valintix.com"
 DEFAULT_TIMEOUT_S = 180.0
@@ -57,9 +58,12 @@ def _aliased(env: Mapping[str, str], suffix: str) -> str:
 
 def _api_url(raw: str) -> str:
     """An https origin. Plain http is for loopback only: the API key travels in a header of every request."""
-    parts = urlsplit(raw)
-    secure = parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in _LOOPBACK)
-    if not secure or not parts.hostname or parts.username or parts.query or parts.fragment:
+    try:
+        url = httpx2.URL(raw)  # the parser that will also send the request, so both read the URL the same way
+    except httpx2.InvalidURL:
+        url = httpx2.URL("")
+    secure = url.scheme == "https" or (url.scheme == "http" and url.host in _LOOPBACK)
+    if not secure or not url.host or url.userinfo or url.query or url.fragment:
         raise ConfigError("AYEPDF_API_URL must be an https URL without credentials or query (http only for localhost).")
     return raw.rstrip("/")
 

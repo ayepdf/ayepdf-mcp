@@ -17,7 +17,7 @@ def test_tools_doc_is_up_to_date():
 
 
 def test_readme_counts_and_defaults():
-    catalog = Catalog.bundled()
+    catalog = Catalog.bundled(local_files=True)
     assert f"{len(catalog.operations)} operations in {len(catalog.families()) + 1} tools" in README
     assert f"({len(catalog.families()['pdf'])} operations)" in README
     assert f"`{DEFAULT_API_URL}`" in README
