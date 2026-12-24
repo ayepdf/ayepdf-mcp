@@ -4810,7 +4810,7 @@
                   "usage": {
                     "credits": 15,
                     "duration_ms": 184,
-                    "model": "minimax/minimax-m3",
+                    "model": "mistral-large-4-0",
                     "remaining": 1999
                   }
                 },
@@ -5033,7 +5033,7 @@
                   "usage": {
                     "credits": 5,
                     "duration_ms": 184,
-                    "model": "qwen/qwen3.8-27b",
+                    "model": "mistral-small-2603",
                     "remaining": 1999
                   }
                 },
@@ -5249,7 +5249,7 @@
                   "usage": {
                     "credits": 5,
                     "duration_ms": 184,
-                    "model": "qwen/qwen3.8-27b",
+                    "model": "mistral-small-2603",
                     "remaining": 1999
                   }
                 },
@@ -5496,7 +5496,7 @@
                   "usage": {
                     "credits": 15,
                     "duration_ms": 184,
-                    "model": "minimax/minimax-m3",
+                    "model": "mistral-large-4-0",
                     "remaining": 1999
                   }
                 },
@@ -5708,7 +5708,7 @@
                   "usage": {
                     "credits": 5,
                     "duration_ms": 184,
-                    "model": "qwen/qwen3.8-27b",
+                    "model": "mistral-small-2603",
                     "remaining": 1999
                   }
                 },
