@@ -35,11 +35,11 @@ AYEPDF_API_CHECKOUT=~/Code/sf-pdf-api uv run pytest -m e2e --no-cov
 They start that API with an empty database and made-up secrets, take about a minute and a half, and touch no live service.
 The checkout needs the API's system packages (Tesseract for OCR).
 
-Without an AI provider the five `ai.*` operations are tested up to the refusal "not configured". With an OpenRouter key they
+Without an AI provider the five `ai.*` operations are tested up to the refusal "not configured". With a Mistral key (EU endpoint) or an OpenRouter key (`AYEPDF_E2E_OPENROUTER_KEY`) they
 answer questions about a made-up invoice, and the test checks the facts in the answers. That costs a few cents:
 
 ```bash
-AYEPDF_E2E_OPENROUTER_KEY=... AYEPDF_API_CHECKOUT=~/Code/sf-pdf-api uv run pytest -m e2e --no-cov -k real_ai
+AYEPDF_E2E_MISTRAL_KEY=... AYEPDF_API_CHECKOUT=~/Code/sf-pdf-api uv run pytest -m e2e --no-cov -k real_ai
 ```
 
 ### Against a deployed API
@@ -86,3 +86,18 @@ Raise `version` in `pyproject.toml`, run `uv lock` and `uv build`, and test the 
 ```bash
 uvx --from dist/sf_ayepdf_mcp-*.whl sf-ayepdf-mcp --version
 ```
+
+## Publish on PyPI
+
+The package is private for now. The classifier `Private :: Do Not Upload` makes PyPI refuse it, so it cannot be published by
+accident. The names `sf-ayepdf-mcp` and `ayepdf-mcp` were both free on 2026-12-24.
+
+To publish, once the owner says so:
+
+1. Choose a licence. Add a `LICENSE` file and `license = "..."` in `pyproject.toml`; without one, nobody may use the package.
+2. Remove the classifier.
+3. In `README.md`, change the install command to `uv tool install sf-ayepdf-mcp`, and remove the links to `docs/`: they do not
+   work on PyPI.
+4. Decide on the API address. `DEFAULT_API_URL` is `https://pdf-api.valintix.com`; changing it later requires a new version.
+5. Create the PyPI account with two-factor authentication, and a token.
+6. Follow "Release" above, then run `uvx twine check dist/*` and `uv publish`. A version can never be uploaded twice.

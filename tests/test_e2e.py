@@ -3,7 +3,8 @@
     AYEPDF_API_CHECKOUT=~/Code/sf-pdf-api uv run pytest -m e2e --no-cov
 
 The API gets a throw-away database and made-up secrets. No live service is touched and nothing is billed, unless you set
-AYEPDF_E2E_OPENROUTER_KEY: then the `ai.*` operations get real answers about a made-up invoice, for a few cents.
+AYEPDF_E2E_MISTRAL_KEY or AYEPDF_E2E_OPENROUTER_KEY: then the `ai.*` operations get real answers about a made-up invoice,
+for a few cents.
 """
 
 import asyncio
@@ -22,7 +23,8 @@ from test_protocol import COMMAND, environment
 from sf_ayepdf_mcp.catalog import Catalog
 
 CHECKOUT = os.environ.get("AYEPDF_API_CHECKOUT", "")
-AI_KEY = os.environ.get("AYEPDF_E2E_OPENROUTER_KEY", "")
+PROVIDER = "mistral" if os.environ.get("AYEPDF_E2E_MISTRAL_KEY") else "openrouter"
+AI_KEY = os.environ.get(f"AYEPDF_E2E_{PROVIDER.upper()}_KEY", "")
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not CHECKOUT, reason="AYEPDF_API_CHECKOUT is not set")]
 
 ADMIN_SECRET = "e2e-admin-secret"
@@ -53,7 +55,8 @@ def api(tmp_path_factory):
         "SFPDF_ADMIN_SECRET": ADMIN_SECRET,
         "SFPDF_DATA_DIR": str(tmp_path_factory.mktemp("api")),
         **{f"SFPDF_{name}": f"e2e-{name.lower()}-0123456789abcdef" for name in names},
-        "SFPDF_OPENROUTER_API_KEY": AI_KEY,
+        "SFPDF_AI_PROVIDER": PROVIDER,
+        f"SFPDF_{PROVIDER.upper()}_API_KEY": AI_KEY,
     }
     subprocess.run(["uv", "sync", "--locked", "--quiet"], cwd=checkout, env=api_environment, check=True)
     command = [".venv/bin/python", "-m", "sf_service.server", "--port", str(port), "--log-level", "warning"]
@@ -230,7 +233,7 @@ SCHEMA = {
 }
 
 
-@pytest.mark.skipif(not AI_KEY, reason="AYEPDF_E2E_OPENROUTER_KEY is not set")
+@pytest.mark.skipif(not AI_KEY, reason="no AYEPDF_E2E_MISTRAL_KEY or AYEPDF_E2E_OPENROUTER_KEY")
 @pytest.mark.parametrize(
     ("operation", "params", "is_right"),
     [
