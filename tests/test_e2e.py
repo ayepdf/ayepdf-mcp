@@ -3,8 +3,8 @@
     AYEPDF_API_CHECKOUT=~/Code/sf-pdf-api uv run pytest -m e2e --no-cov
 
 The API gets a throw-away database and made-up secrets. No live service is touched and nothing is billed, unless you set
-AYEPDF_E2E_MISTRAL_KEY or AYEPDF_E2E_OPENROUTER_KEY: then the `ai.*` operations get real answers about a made-up invoice,
-for a few cents.
+AYEPDF_E2E_MISTRAL_KEY or AYEPDF_E2E_OPENROUTER_KEY: then the `ai.*` operations get real answers about a made-up
+invoice, for a few cents.
 """
 
 import asyncio
