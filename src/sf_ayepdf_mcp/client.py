@@ -168,6 +168,10 @@ def _envelope(response: httpx2.Response) -> Envelope:
         raise _LostAnswer(f"The AyePDF API sent an unexpected answer (HTTP {response.status_code}); {advice}.")
     if response.is_success and body["ok"]:
         return body
-    error = body.get("error") or {}
+    error = body.get("error")
+    if not isinstance(error, dict):
+        raise _LostAnswer(
+            f"The AyePDF API sent an unexpected answer (HTTP {response.status_code}); check AYEPDF_API_URL."
+        )
     details = f" details={json.dumps(error['details'])}" if error.get("details") else ""
     raise AyePdfError(f"{error.get('code')}: {error.get('message')}{details} request_id={body.get('request_id')}")

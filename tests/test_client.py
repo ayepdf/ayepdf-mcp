@@ -98,6 +98,12 @@ def test_an_answer_that_is_not_an_envelope(call, stub, status, body):
         call("pdf.info", SOURCE)
 
 
+def test_a_non_object_error_field_is_treated_as_a_lost_answer(call, stub):
+    stub.answer(400, {"ok": False, "error": "broken", "request_id": "r1"})
+    with pytest.raises(AyePdfError, match="unexpected answer .HTTP 400"):
+        call("pdf.info", SOURCE)
+
+
 def test_redirects_are_not_followed(call, stub):
     stub.answer(302, b"", {"location": f"{stub.url}/v1/elsewhere"})
     with pytest.raises(AyePdfError, match="HTTP 302"):

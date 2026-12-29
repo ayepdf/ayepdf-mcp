@@ -132,13 +132,7 @@ def _operation(document: Mapping[str, Any], path: str, method: str, spec: Mappin
     arguments = [p for p in parameters if p["in"] in ("path", "query")]
     body = _resolve(document, spec.get("requestBody", {}).get("content", {}).get(_JSON, {}))
     body_schema = body.get("schema", {})
-    params = {
-        "type": "object",
-        "additionalProperties": False,
-        "properties": {p["name"]: _resolve(document, p["schema"]) for p in arguments}
-        | body_schema.get("properties", {}),
-        "required": [p["name"] for p in arguments if p["required"]] + body_schema.get("required", []),
-    }
+    params = _params_schema(document, arguments, body_schema)
     example = body.get("example") or next(iter(body_schema.get("examples", [])), None)
     return Operation(
         id=spec["operationId"],
@@ -152,6 +146,19 @@ def _operation(document: Mapping[str, Any], path: str, method: str, spec: Mappin
         example=example or {p["name"]: p["schema"]["examples"][0] for p in arguments if p["required"]},
         result_example=spec["responses"]["200"].get("content", {}).get(_JSON, {}).get("example"),
     )
+
+
+def _params_schema(
+    document: Mapping[str, Any], arguments: list[Mapping[str, Any]], body_schema: Mapping[str, Any]
+) -> Schema:
+    """One JSON Schema object for path, query and body parameters of an operation."""
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {p["name"]: _resolve(document, p["schema"]) for p in arguments}
+        | body_schema.get("properties", {}),
+        "required": [p["name"] for p in arguments if p["required"]] + body_schema.get("required", []),
+    }
 
 
 def _resolve(document: Mapping[str, Any], node: Any) -> Any:
