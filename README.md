@@ -1,8 +1,10 @@
-# sf-ayepdf-mcp
+# ayepdf-mcp
 
 An [MCP](https://modelcontextprotocol.io) server for the AyePDF API. It lets an AI agent (Claude, Codex, Cursor,
 VS Code, Hermes, ...) work on documents: merge, split, redact, watermark and protect PDFs, convert to and from PDF, run
 OCR, fill forms, read barcodes, and extract data with AI.
+
+Install package name: `sf-ayepdf-mcp` (GitLab). CLI: `ayepdf-mcp` (alias `sf-ayepdf-mcp`).
 
 - 57 operations in 9 tools, so the tool list stays small in the agent's context.
 - Works on URLs, uploaded files and, if you allow it, files in directories you choose.
@@ -17,7 +19,7 @@ The package is not published yet, so install it from a copy of this repository:
 
 ```bash
 uv tool install /path/to/sf-ayepdf-mcp
-sf-ayepdf-mcp --version
+ayepdf-mcp --version   # same binary as sf-ayepdf-mcp
 ```
 
 `command not found`? Run `uv tool update-shell` and open a new terminal.
@@ -26,7 +28,7 @@ Check the key before you connect an agent. This call is free:
 
 ```bash
 export AYEPDF_API_KEY="sfp_live_..."
-sf-ayepdf-mcp --call account --args '{"operation": "account.get"}'
+ayepdf-mcp --call account --args '{"operation": "account.get"}'
 ```
 
 You should see your plan and credits. To update later: `uv tool install --reinstall /path/to/sf-ayepdf-mcp`.
@@ -44,7 +46,7 @@ the inner object.
 {
   "mcpServers": {
     "ayepdf": {
-      "command": "sf-ayepdf-mcp",
+      "command": "ayepdf-mcp",
       "env": { "AYEPDF_API_KEY": "${AYEPDF_API_KEY}", "AYEPDF_FILES_DIR": "/home/me/documents" }
     }
   }
@@ -55,7 +57,7 @@ the inner object.
 
 ```toml
 [mcp_servers.ayepdf]
-command = "sf-ayepdf-mcp"
+command = "ayepdf-mcp"
 env_vars = ["AYEPDF_API_KEY"]
 env = { AYEPDF_FILES_DIR = "/home/me/documents" }
 ```
@@ -70,7 +72,7 @@ the server when it asks.
 {
   "inputs": [{ "id": "ayepdf-key", "type": "promptString", "description": "AyePDF API key", "password": true }],
   "servers": {
-    "ayepdf": { "type": "stdio", "command": "sf-ayepdf-mcp", "env": { "AYEPDF_API_KEY": "${input:ayepdf-key}" } }
+    "ayepdf": { "type": "stdio", "command": "ayepdf-mcp", "env": { "AYEPDF_API_KEY": "${input:ayepdf-key}" } }
   }
 }
 ```
@@ -80,14 +82,14 @@ the server when it asks.
 ```yaml
 mcp_servers:
   ayepdf:
-    command: sf-ayepdf-mcp
+    command: ayepdf-mcp
     env:
       AYEPDF_API_KEY: ${AYEPDF_API_KEY}
       AYEPDF_FILES_DIR: /home/me/documents
 ```
 
 **Claude Desktop**: Settings > Developer > Edit Config. Use the Claude Code example with two changes: the full path of
-the command (`which sf-ayepdf-mcp`), and the key itself, because Claude Desktop does not read your shell's variables.
+the command (`which ayepdf-mcp`), and the key itself, because Claude Desktop does not read your shell's variables.
 Keep that file private.
 
 Restart the application afterwards.
@@ -134,7 +136,7 @@ Every operation in one line: [docs/TOOLS.md](docs/TOOLS.md).
 ### HTTP instead of stdio
 
 ```bash
-sf-ayepdf-mcp --http --port 8765    # http://127.0.0.1:8765/mcp
+ayepdf-mcp --http --port 8765    # http://127.0.0.1:8765/mcp
 ```
 
 The port has no password: every program on your computer that can reach it uses your key and credits. The server
@@ -170,8 +172,8 @@ therefore listens on localhost only, and that cannot be changed.
 To see what an agent would see, without an agent:
 
 ```bash
-sf-ayepdf-mcp --list-tools
-sf-ayepdf-mcp --call describe_operation --args '{"operation": "pdf.merge"}'
+ayepdf-mcp --list-tools
+ayepdf-mcp --call describe_operation --args '{"operation": "pdf.merge"}'
 ```
 
 ## Development

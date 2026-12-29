@@ -22,6 +22,7 @@ Homepage = "https://ayepdf.com"
 
 [project.scripts]
 sf-ayepdf-mcp = "sf_ayepdf_mcp.cli:main"
+ayepdf-mcp = "sf_ayepdf_mcp.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-cov>=6", "hypothesis>=6", "jsonschema>=4.20", "ruff>=0.8", "mypy>=1.13", "pyyaml>=6", "websockets>=14"]

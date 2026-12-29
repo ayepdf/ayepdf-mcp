@@ -23,9 +23,7 @@ HTTP_HOST = "127.0.0.1"  # not an option: whoever reaches the port spends the ow
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="sf-ayepdf-mcp", description="MCP server for the AyePDF API (stdio by default)."
-    )
+    parser = argparse.ArgumentParser(prog="ayepdf-mcp", description="MCP server for the AyePDF API (stdio by default).")
     parser.add_argument("--version", action="version", version=__version__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--http", action="store_true", help=f"serve streamable HTTP on http://{HTTP_HOST}:PORT/mcp")
@@ -37,7 +35,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Entry point of `sf-ayepdf-mcp`; returns the exit code."""
+    """Entry point of `ayepdf-mcp` (also installed as `sf-ayepdf-mcp`); returns the exit code."""
     options = _parser().parse_args(argv)
     try:
         # Listing calls nothing, so it works before there is a key; the other settings decide what is listed.

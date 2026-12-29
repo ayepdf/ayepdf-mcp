@@ -42,7 +42,7 @@ async def exercise(client: Client) -> None:
 def test_stdio(stub, root):
     async def session():
         async with Client(StdioServerParameters(command=COMMAND, env=environment(stub.url, root))) as client:
-            assert client.server_info.name == "sf-ayepdf-mcp"
+            assert client.server_info.name == "ayepdf-mcp"
             await exercise(client)
 
     asyncio.run(session())

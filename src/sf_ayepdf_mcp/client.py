@@ -32,7 +32,7 @@ class AyePdfClient:
     def __init__(self, settings: Settings) -> None:
         self._files = LocalFiles(settings.file_roots)
         self._origin = settings.api_url
-        self._upload_limit = 0
+        self._cached_upload_limit = 0  # 0 = unknown; filled from account.get when a file may exceed it
         # Redirects stay off: following one would hand the Authorization header to wherever it points.
         self._http = httpx2.Client(
             base_url=settings.api_url,
@@ -42,7 +42,7 @@ class AyePdfClient:
             trust_env=settings.api_url.startswith("https:"),
             headers={
                 "Authorization": f"Bearer {settings.api_key}",
-                "User-Agent": f"sf-ayepdf-mcp/{__version__}",
+                "User-Agent": f"ayepdf-mcp/{__version__}",
             },
         )
 
@@ -102,7 +102,7 @@ class AyePdfClient:
         path, rest = _fill_path(op, params)
         body = query = None
         if op.has_body:
-            body = inline_local_files(rest, op.params, lambda raw: self._files.read(raw, self._max_upload_bytes))
+            body = inline_local_files(rest, op.params, lambda raw: self._files.read(raw, self._plan_upload_limit))
         else:
             query = _query(op, rest)
         return self._request(op.method, path, headers=headers, json=body, params=query)
@@ -114,12 +114,15 @@ class AyePdfClient:
             reason = "did not answer in time" if isinstance(exc, httpx2.TimeoutException) else "could not be reached"
             raise _LostAnswer(f"The AyePDF API {reason} ({type(exc).__name__}).") from exc
 
-    def _max_upload_bytes(self, size: int) -> int:
-        """The plan's upload limit. Asked again only when a file does not fit: the plan may have been upgraded."""
-        if size > self._upload_limit:
+    def _plan_upload_limit(self, size: int) -> int:
+        """Bytes the current plan accepts.
+
+        Refreshed only when `size` exceeds the cached value (the plan may have been upgraded).
+        """
+        if size > self._cached_upload_limit:
             account = _envelope(self._request("GET", "/v1/account"))
-            self._upload_limit = int(account["output"]["limits"]["max_upload_bytes"])
-        return self._upload_limit
+            self._cached_upload_limit = int(account["output"]["limits"]["max_upload_bytes"])
+        return self._cached_upload_limit
 
     def _absolute_urls(self, node: Any) -> Any:
         """The API returns signed URLs relative to itself; only this client knows the origin."""

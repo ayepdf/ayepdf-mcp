@@ -97,11 +97,16 @@ def inline_local_files(value: Any, schema: Schema, read: Callable[[object], tupl
         return _encode(read(value["path"])[1])
     target = next((v for v in variants(schema) if "properties" in v), {})
     if takes_file_object(target) and "path" in value:
-        name, content = read(value["path"])
-        rest = {key: item for key, item in value.items() if key != "path"}
-        return {"filename": name, **rest, "base64": _encode(content)}
+        return _file_object_from_path(value, read)
     properties = target.get("properties", {})
     return {key: inline_local_files(item, properties.get(key, {}), read) for key, item in value.items()}
+
+
+def _file_object_from_path(value: dict[str, Any], read: Callable[[object], tuple[str, bytes]]) -> dict[str, Any]:
+    """Turn a local path field into the API's filename + base64 object."""
+    name, content = read(value["path"])
+    rest = {key: item for key, item in value.items() if key != "path"}
+    return {"filename": name, **rest, "base64": _encode(content)}
 
 
 def _encode(content: bytes) -> str:

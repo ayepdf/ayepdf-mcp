@@ -2,10 +2,14 @@
 
 ```bash
 uv sync
-uv run ruff format . && uv run ruff check .
-uv run mypy
-uv run pytest
+env -u PYTHONPATH -u PYTHONHOME uv run ruff format . && env -u PYTHONPATH -u PYTHONHOME uv run ruff check .
+env -u PYTHONPATH -u PYTHONHOME uv run mypy
+env -u PYTHONPATH -u PYTHONHOME uv run pytest
 ```
+
+Unset `PYTHONPATH` / `PYTHONHOME` when running under Hermes or another agent shell: those variables can
+shadow this project's `.venv` and pull an older `mcp`, which makes `tools/list` look too large and fails
+`test_the_tool_list_stays_small_enough_for_a_context_window` even though the code is fine.
 
 ## Tests
 
